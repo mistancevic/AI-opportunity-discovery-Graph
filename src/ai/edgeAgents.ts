@@ -30,15 +30,28 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | und
 export const edgeConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
 
 async function callEdgeFunction<T>(name: string, body: unknown): Promise<T> {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-      apikey: SUPABASE_ANON_KEY!,
-    },
-    body: JSON.stringify(body),
-  })
+  let res: Response
+  try {
+    res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        apikey: SUPABASE_ANON_KEY!,
+      },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    // fetch() only rejects on network/CORS failures — never on HTTP errors.
+    throw new Error(
+      `Couldn't reach the AI service (${name}). Check your connection and your Supabase settings; if you just deployed, it may still be warming up.`,
+    )
+  }
+  if (res.status === 401 || res.status === 403) {
+    throw new Error(
+      'The AI service rejected the request (auth). Your VITE_SUPABASE_ANON_KEY looks wrong — use the legacy anon (JWT) key.',
+    )
+  }
   if (!res.ok) {
     let message = `AI request failed (${res.status})`
     try {
